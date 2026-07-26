@@ -1,0 +1,69 @@
+import os
+import random
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+
+user_games = {}
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.message.from_user.id
+    user_games[user_id] = {"runs": 0}
+    
+    keyboard = [[InlineKeyboardButton(str(i), callback_data=str(i)) for i in range(1, 7)]]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    
+    await update.message.reply_text(
+        "🏏 *Welcome to Hand Cricket!*\n\nYou are batting first. Pick a number (1–6):",
+        reply_markup=reply_markup,
+        parse_mode="Markdown"
+    )
+
+async def play(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    user_id = query.from_user.id
+    user_choice = int(query.data)
+    
+    if user_id not in user_games:
+        await query.edit_message_text("Game expired! Type /start to play again.")
+        return
+        
+    bot_choice = random.randint(1, 6)
+    game = user_games[user_id]
+    
+    if user_choice == bot_choice:
+        total_runs = game["runs"]
+        del user_games[user_id]
+        
+        await query.edit_message_text(
+            f"❌ *OUT!*\n\nYou chose: *{user_choice}*\nBot chose: *{bot_choice}*\n\n"
+            f"🏆 *Final Score: {total_runs} Runs*\n\nSend /start to play again!",
+            parse_mode="Markdown"
+        )
+    else:
+        game["runs"] += user_choice
+        keyboard = [[InlineKeyboardButton(str(i), callback_data=str(i)) for i in range(1, 7)]]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        
+        await query.edit_message_text(
+            f"✅ You chose: *{user_choice}* | Bot chose: *{bot_choice}*\n"
+            f"📊 Current Score: *{game['runs']} Runs*\n\nPick your next shot:",
+            reply_markup=reply_markup,
+            parse_mode="Markdown"
+        )
+
+def main():
+    TOKEN = os.getenv("BOT_TOKEN")
+    if not TOKEN:
+        raise ValueError("BOT_TOKEN environment variable is missing!")
+
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(play))
+
+    print("Bot is starting...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
